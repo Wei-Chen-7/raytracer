@@ -10,6 +10,7 @@ from .geometry import Plane, Sphere
 from .image_io import save_png
 from .lights import PointLight
 from .materials import Material
+from .pathtrace import render_path
 from .render import render, trace
 from .scene import Scene
 
@@ -23,6 +24,7 @@ __all__ = [
     "Scene",
     "Sphere",
     "render",
+    "render_path",
     "save_png",
     "trace",
 ]
