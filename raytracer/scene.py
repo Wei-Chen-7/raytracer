@@ -10,9 +10,9 @@ class Scene:
 
     ``background`` is the sky color for rays that miss all geometry.  If
     ``horizon`` is also given, the sky becomes a vertical gradient from
-    ``horizon`` (looking level) to ``background`` (looking straight up),
-    which is cheap and makes reflections much more interesting than a
-    constant color.
+    ``horizon`` (looking straight down) to ``background`` (looking straight
+    up), with an even mix of the two at eye level, which is cheap and makes reflections
+    much more interesting than a constant color.
     """
 
     def __init__(self, objects=(), lights=(), background=(0.05, 0.07, 0.10), horizon=None):

@@ -122,6 +122,9 @@ spheres and infinite planes (no meshes), no acceleration structures (fine
 for a handful of objects since intersection is vectorized over rays, not
 objects), no textures beyond a procedural checkerboard, no depth of field,
 and the path tracer's simple sampling gets noisy in hard-to-reach lighting.
+In the path tracer only emissive spheres light other surfaces (emissive
+planes do not), and a partly reflective material acts as a dimmer mirror
+rather than a mirror/diffuse blend.
 
 ## License
 

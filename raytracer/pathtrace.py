@@ -8,6 +8,12 @@ is what produces soft shadows from area lights).  Mirrors bounce
 specularly; glass picks reflection or refraction at random with the
 Fresnel probability.
 
+Two simplifications to know about: only emissive *spheres* are sampled as
+lights, so an emissive plane (or a sphere enclosing the scene) looks bright
+to the camera but does not illuminate diffuse surfaces; and each material
+acts as exactly one of glass, mirror, or diffuse, so ``0 < reflectivity < 1``
+is a dimmer mirror here, not a mirror/diffuse blend as in the Whitted renderer.
+
 Paths for the whole image advance together as masked NumPy arrays: one
 iteration of the bounce loop moves *every* live path forward by one
 vertex, so the cost is a few array operations per bounce instead of a
@@ -21,7 +27,7 @@ import numpy as np
 
 from .camera import Camera
 from .geometry import Sphere
-from .render import OFFSET_EPS, nearest_hit
+from .render import OFFSET_EPS, material_values, nearest_hit
 from .scene import Scene
 from .vec import normalize, reflect, refract, schlick
 
@@ -138,20 +144,17 @@ def _radiance(
         normals = np.zeros((m, 3))
         base = np.zeros((m, 3))
         emission = np.zeros((m, 3))
-        reflectivity = np.zeros(m)
-        transparency = np.zeros(m)
-        ior = np.ones(m)
+        reflectivity = material_values(scene, "reflectivity")[hwhich]
+        transparency = material_values(scene, "transparency")[hwhich]
+        ior = material_values(scene, "refractive_index")[hwhich]
         for i, obj in enumerate(scene.objects):
             sel = hwhich == i
             if not sel.any():
                 continue
-            mat = obj.material
-            normals[sel] = obj.normal_at(points[sel])
-            base[sel] = mat.color_at(points[sel])
-            emission[sel] = np.asarray(mat.emission, dtype=np.float64)
-            reflectivity[sel] = mat.reflectivity
-            transparency[sel] = mat.transparency
-            ior[sel] = mat.refractive_index
+            sel_points = points[sel]
+            normals[sel] = obj.normal_at(sel_points)
+            base[sel] = obj.material.color_at(sel_points)
+            emission[sel] = np.asarray(obj.material.emission, dtype=np.float64)
 
         entering = np.sum(d[hi] * normals, axis=-1) < 0.0
         n_sh = np.where(entering[:, None], normals, -normals)
@@ -178,7 +181,7 @@ def _radiance(
             dn = n_sh[diffuse]
             albedo = base[diffuse]
 
-            for light, li in zip(lights, light_indices):
+            for light, li in zip(lights, light_indices, strict=True):
                 l_dirs, pdf, valid = _sample_sphere_light(dp, light, rng)
                 cos_surf = np.sum(dn * l_dirs, axis=-1)
                 candidate = valid & (cos_surf > 0.0)

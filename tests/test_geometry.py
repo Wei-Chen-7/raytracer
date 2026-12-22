@@ -3,8 +3,10 @@
 import numpy as np
 import pytest
 
-from raytracer.geometry import Plane, Sphere
+from raytracer.geometry import BLOCK_SIZE, Plane, Sphere
 from raytracer.materials import Material
+from raytracer.render import nearest_hit
+from raytracer.scene import Scene
 
 
 def single_ray(origin, direction):
@@ -59,6 +61,21 @@ class TestSphere:
         assert t[1] == np.inf
         assert t[2] == np.inf
 
+    def test_large_batch_matches_small_batches(self):
+        # Batches above BLOCK_SIZE are split internally; results must be
+        # bit-identical to intersecting the pieces separately.
+        n = 2 * BLOCK_SIZE + 17
+        d = np.random.default_rng(0).normal(size=(n, 3)) + [0, 0, -5]
+        d /= np.linalg.norm(d, axis=-1, keepdims=True)
+        o = np.zeros((n, 3))
+        t = UNIT_SPHERE_AT_MINUS5.intersect(o, d)
+        pieces = [
+            UNIT_SPHERE_AT_MINUS5.intersect(o[i : i + 1000], d[i : i + 1000])
+            for i in range(0, n, 1000)
+        ]
+        assert 0 < np.isfinite(t).sum() < n
+        np.testing.assert_array_equal(t, np.concatenate(pieces))
+
     def test_normal_points_outward(self):
         p = np.array([[0.0, 0.0, -4.0]])
         np.testing.assert_allclose(
@@ -92,6 +109,18 @@ class TestPlane:
         np.testing.assert_allclose(
             self.GROUND.normal_at(p), [[0, 1, 0], [0, 1, 0]]
         )
+
+
+def test_nearest_hit_picks_closest_and_first_on_ties():
+    far = Sphere((0, 0, -9), 1.0, Material())
+    near = Sphere((0, 0, -5), 1.0, Material())
+    twin = Sphere((0, 0, -5), 1.0, Material())
+    o = np.zeros((2, 3))
+    d = np.array([[0, 0, -1.0], [0, 1.0, 0]])
+    t, index = nearest_hit(Scene([far, near, twin]), o, d)
+    assert t[0] == pytest.approx(4.0)
+    assert index[0] == 1
+    assert t[1] == np.inf
 
 
 class TestCheckerMaterial:

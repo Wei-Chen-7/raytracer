@@ -30,7 +30,8 @@ class Material:
     #: by the Fresnel term.
     transparency: float = 0.0
     refractive_index: float = 1.5
-    #: Radiance emitted by the surface; only the path tracer uses this.
+    #: Radiance emitted by the surface; only the path tracer uses this,
+    #: and only spheres act as light sources for other surfaces.
     emission: tuple = (0.0, 0.0, 0.0)
     #: Optional second color for a checkerboard pattern in the x-z plane.
     checker: tuple | None = None

@@ -23,6 +23,10 @@ from .vec import normalize
 # ray hitting its own starting surface and discarded.
 HIT_EPS = 1e-6
 
+# Large batches are intersected this many rays at a time so the temporaries
+# stay in CPU cache.  The math is purely per-ray, so results don't change.
+BLOCK_SIZE = 8192
+
 
 class Sphere:
     """A sphere defined by center and radius."""
@@ -33,6 +37,16 @@ class Sphere:
         self.material = material
 
     def intersect(self, origins: np.ndarray, dirs: np.ndarray) -> np.ndarray:
+        n = len(origins)
+        if n <= BLOCK_SIZE or origins.shape != dirs.shape:
+            return self._intersect_block(origins, dirs)
+        t = np.empty(origins.shape[:-1])
+        for start in range(0, n, BLOCK_SIZE):
+            block = slice(start, start + BLOCK_SIZE)
+            t[block] = self._intersect_block(origins[block], dirs[block])
+        return t
+
+    def _intersect_block(self, origins: np.ndarray, dirs: np.ndarray) -> np.ndarray:
         # |o + t d - c|^2 = r^2 with unit d reduces to t^2 + 2 b t + c = 0
         # where b = (o - c) . d and c = |o - c|^2 - r^2.
         oc = origins - self.center

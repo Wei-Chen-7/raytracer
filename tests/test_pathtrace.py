@@ -87,6 +87,28 @@ def test_output_shape_and_finiteness():
     assert img.min() >= 0.0
 
 
+def test_empty_scene_returns_background():
+    scene = Scene(background=(0.2, 0.4, 0.6))
+    cam = Camera(position=(0, 0, 0), look_at=(0, 0, -1), fov=40)
+    img = render_path(scene, cam, width=3, height=2, samples=2)
+    np.testing.assert_allclose(img, np.tile([0.2, 0.4, 0.6], (2, 3, 1)))
+
+
+def test_scalar_emission_means_gray_light():
+    cam = Camera(position=(0, 0, 0), look_at=(0, 0, -1), fov=20)
+    images = [
+        render_path(
+            Scene(objects=[
+                Sphere((0, 0, -3), 1.0, Material(emission=e)),
+                Sphere((1, 0, -3), 0.5, Material()),
+            ]),
+            cam, width=4, height=4, samples=2,
+        )
+        for e in (2.0, (2.0, 2.0, 2.0))
+    ]
+    np.testing.assert_array_equal(images[0], images[1])
+
+
 def test_progress_callback_reports_each_pass():
     scene = Scene(
         objects=[Sphere((0, 0, -3), 1.0, Material())], background=(0.5, 0.5, 0.5)

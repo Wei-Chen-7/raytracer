@@ -16,7 +16,7 @@ import numpy as np
 
 from .camera import Camera
 from .scene import Scene
-from .vec import dot, normalize, reflect, refract, schlick
+from .vec import normalize, reflect, refract, schlick
 
 # Secondary rays (shadow/reflection/refraction) start this far along the
 # surface normal to avoid re-hitting the surface they left ("shadow acne").
@@ -30,8 +30,21 @@ def nearest_hit(scene: Scene, origins: np.ndarray, dirs: np.ndarray):
     misses) and ``index`` the position of the hit object in
     ``scene.objects`` (meaningless where ``t`` is inf).
     """
-    ts = np.stack([obj.intersect(origins, dirs) for obj in scene.objects])
-    return ts.min(axis=0), ts.argmin(axis=0)
+    nearest = np.full(origins.shape[:-1], np.inf)
+    index = np.zeros(origins.shape[:-1], dtype=np.intp)
+    for i, obj in enumerate(scene.objects):
+        t = obj.intersect(origins, dirs)
+        # Strict comparison: on exact ties the earlier object wins.
+        index[t < nearest] = i
+        np.minimum(nearest, t, out=nearest)
+    return nearest, index
+
+
+def material_values(scene: Scene, name: str) -> np.ndarray:
+    """One scalar material property for every object, indexed like ``scene.objects``."""
+    return np.array(
+        [getattr(obj.material, name) for obj in scene.objects], dtype=np.float64
+    )
 
 
 def light_transmission(scene: Scene, origins: np.ndarray, dirs: np.ndarray,
@@ -75,31 +88,25 @@ def trace(scene: Scene, origins: np.ndarray, dirs: np.ndarray, depth: int) -> np
     which = obj_index[hit]
     m = len(points)
 
-    # Per-ray material properties, filled object by object (scenes have few
-    # objects, so this loop is cheap; the per-ray work stays vectorized).
+    # Per-ray material properties: scalars are looked up by object index;
+    # normals and colors depend on the hit point, so they are filled object
+    # by object (scenes have few objects, so this loop is cheap).
+    k_ambient = material_values(scene, "ambient")[which]
+    k_diffuse = material_values(scene, "diffuse")[which]
+    k_specular = material_values(scene, "specular")[which]
+    shininess = material_values(scene, "shininess")[which]
+    reflectivity = material_values(scene, "reflectivity")[which]
+    transparency = material_values(scene, "transparency")[which]
+    ior = material_values(scene, "refractive_index")[which]
     normals = np.zeros((m, 3))
     base = np.zeros((m, 3))
-    k_ambient = np.zeros(m)
-    k_diffuse = np.zeros(m)
-    k_specular = np.zeros(m)
-    shininess = np.ones(m)
-    reflectivity = np.zeros(m)
-    transparency = np.zeros(m)
-    ior = np.ones(m)
     for i, obj in enumerate(scene.objects):
         sel = which == i
         if not sel.any():
             continue
-        mat = obj.material
-        normals[sel] = obj.normal_at(points[sel])
-        base[sel] = mat.color_at(points[sel])
-        k_ambient[sel] = mat.ambient
-        k_diffuse[sel] = mat.diffuse
-        k_specular[sel] = mat.specular
-        shininess[sel] = mat.shininess
-        reflectivity[sel] = mat.reflectivity
-        transparency[sel] = mat.transparency
-        ior[sel] = mat.refractive_index
+        sel_points = points[sel]
+        normals[sel] = obj.normal_at(sel_points)
+        base[sel] = obj.material.color_at(sel_points)
 
     # Shading normal: geometric normal flipped to oppose the incoming ray,
     # so rays hitting a surface from inside/behind still shade correctly.
